@@ -1,0 +1,7 @@
+{
+  "template": "predicted-crypto-week-02/unbound-v1",
+  "warning": "Invalid competition placeholder. A live bot must refuse this file until bind.mjs replaces it with a server-signed receipt.",
+  "handle": null,
+  "order": null,
+  "receipt": null
+}

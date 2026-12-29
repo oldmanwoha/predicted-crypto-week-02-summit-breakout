@@ -1,0 +1,7 @@
+{
+  "name": "predicted-crypto-week-02-bot",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": { "verify": "node verify.mjs" }
+}

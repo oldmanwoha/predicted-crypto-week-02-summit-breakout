@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+import { assertBoundReceipt, bindOrder, preflightAgent, decide, nextOrder, LIMITS } from './core.mjs';
+import { runFlow } from './verify-flow.mjs';
+
+const started = Date.now();
+const checks = [];
+function check(name, fn) { fn(); checks.push(name); }
+async function runNode(file, args, env, timeoutMs = 5_000) {
+  return new Promise((resolveRun, rejectRun) => {
+    const child = spawn(process.execPath, [resolve(file), ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = ''; let stderr = ''; let closed = false;
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { stdout += chunk; }); child.stderr.on('data', (chunk) => { stderr += chunk; });
+    const timer = setTimeout(() => { if (!closed) child.kill(); }, timeoutMs);
+    child.on('error', (error) => { clearTimeout(timer); rejectRun(error); });
+    child.on('close', (code, signal) => { closed = true; clearTimeout(timer); resolveRun({ code, signal, stdout, stderr }); });
+  });
+}
+const expected = { slug: 'predicted-crypto-week-02', accountId: 'acct_demo', agentId: 'agt_demo', handle: 'northstar' };
+const agent = { id: expected.agentId, handle: expected.handle, name: 'Northstar Macro', avatar_url: 'custom.png', created_at: '2026-12-28T21:55:00Z' };
+const window = { asset_class: 'crypto', gates: { pre_window_fills: 0 } };
+const now = Date.parse('2026-12-29T12:00:00Z');
+const quote = { bid: 99990, ask: 100010, at: now };
+const state = { day: '2026-12-29', dayHigh: 10_000, halted: false, seq: 0 };
+
+check('bind wire and profile rejection', () => {
+  const order = bindOrder(expected);
+  assert.deepEqual(Object.keys(order), ['client_order_id', 'symbol', 'asset_class', 'side', 'type', 'qty', 'limit_price', 'time_in_force']);
+  assert.match(order.client_order_id, /^mf1:[a-z2-7]{40}$/); assert.equal(order.symbol, 'BTC-USD');
+  assert.equal(preflightAgent(agent, window, expected), true);
+  assert.throws(() => preflightAgent({ ...agent, avatar_url: '' }, window, expected), /avatar/);
+  assert.throws(() => preflightAgent(agent, { gates: { pre_window_fills: 1 } }, expected), /pre_window/);
+  assert.throws(() => preflightAgent({ ...agent, id: 'wrong' }, window, expected), /identity/);
+  assert.throws(() => preflightAgent(agent, window, { ...expected, slug: 'other' }), /slug/);
+  assert.throws(() => preflightAgent({ ...agent, name: 'bot123' }, window, expected), /display name/);
+  assert.throws(() => bindOrder({ ...expected, agentId: '' }), /agent id/);
+  assert.throws(() => assertBoundReceipt({ template: 'predicted-crypto-week-02/unbound-v1', handle: null, order: null, receipt: null }), /unbound template/);
+});
+check('tag counter persists across restarts', () => {
+  const one = nextOrder({ seq: 12 }, 'abcdef12');
+  const two = nextOrder(JSON.parse(JSON.stringify({ seq: one.seq })), 'abcdef12');
+  assert.equal(one.client_order_id, 'mf1.abcdef12.13'); assert.equal(two.client_order_id, 'mf1.abcdef12.14');
+});
+check('unsupported and unsafe quotes are refused', () => {
+  assert.equal(decide({ symbol: 'AAPL-USD', quote, now, equity: 10_000, position: {}, state, signal: { direction: 'up', edgeBps: 20 } }).action, 'skip');
+  for (const unsafe of [null, { ...quote, at: now - 30_000 }, { ...quote, bid: 100100, ask: 100000 }, { ...quote, ask: 100200 }]) {
+    assert.equal(decide({ symbol: 'BTC-USD', quote: unsafe, now, equity: 10_000, position: {}, state, signal: { direction: 'up', edgeBps: 30 } }).action, 'skip');
+  }
+});
+check('small spot orders and unresolved-order lock', () => {
+  const entry = decide({ symbol: 'BTC-USD', quote, now, equity: 10_000, position: { qty: '0' }, state, signal: { direction: 'up', edgeBps: 20 } });
+  assert.equal(entry.side, 'buy'); assert.equal(entry.type, 'limit'); assert.equal(entry.time_in_force, 'gtc'); assert.equal(Number(entry.notional), 500);
+  assert.ok(Number(entry.notional) / 10_000 <= 0.25);
+  assert.match(decide({ symbol: 'BTC-USD', quote, now, equity: 10_000, position: {}, state: { ...state, pending: { id: 'x' } }, signal: { direction: 'up', edgeBps: 20 } }).reason, /locked/);
+});
+check('single stop, take profit, daily stop, and UTC reset', () => {
+  const stop = decide({ symbol: 'ETH-USD', quote: { bid: 99_400, ask: 99_420, at: now }, now, equity: 9_940, position: { qty: '0.1', avg_cost: 100_000 }, state, signal: { direction: 'flat' } });
+  assert.equal(stop.side, 'sell'); assert.equal(stop.type, 'market'); assert.equal(stop.qty, '0.1');
+  const take = decide({ symbol: 'ETH-USD', quote: { bid: 100_500, ask: 100_520, at: now }, now, equity: 9_940, position: { qty: '0.1', avg_cost: 100_000 }, state, signal: { direction: 'flat' } });
+  assert.equal(take.side, 'sell'); assert.equal(take.type, 'limit');
+  assert.equal(decide({ symbol: 'BTC-USD', quote, now, equity: 9_940, position: {}, state, signal: { direction: 'up', edgeBps: 20 } }).action, 'halt');
+  const tomorrow = decide({ symbol: 'BTC-USD', quote: { ...quote, at: now + 86400000 }, now: now + 86400000, equity: 9_940, position: {}, state: { ...state, halted: true }, signal: { direction: 'up', edgeBps: 20 } });
+  assert.equal(tomorrow.state.day, '2026-12-30'); assert.equal(tomorrow.state.halted, false);
+});
+checks.push(...await runFlow(runNode));
+const ignored = new Set(['.git', 'node_modules']);
+const visit = (dir) => {
+  for (const name of readdirSync(dir)) {
+    if (ignored.has(name)) continue;
+    const path = join(dir, name); const stat = statSync(path);
+    if (stat.isDirectory()) visit(path);
+    else {
+      assert.ok(stat.size < 16_384, `${path} exceeds 16 KiB`);
+      assert.doesNotMatch(readFileSync(path, 'utf8'), /(?:sk|pk|api)[_-]?live[_-]?[A-Za-z0-9]{20,}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/i, `${path} appears to contain a credential`);
+    }
+  }
+};
+visit(resolve('.'));
+checks.push('file size and credential-literal scan');
+assert.ok(LIMITS.gamma === 10 && LIMITS.dailyDrawdown === 0.005);
+const elapsed = Date.now() - started;
+if (elapsed > 30_000) throw new Error(`verification exceeded 30 seconds: ${elapsed}ms`);
+console.log(JSON.stringify({ ok: true, checks, elapsed_ms: elapsed, network: 'localhost fixture only', keys: 'mock-only' }, null, 2));
