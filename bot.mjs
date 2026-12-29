@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertBoundReceipt, decide, nextOrder, LIMITS } from './core.mjs';
+import { readPredictedApiKey } from './secrets.mjs';
 
 const API = (process.env.PREDICTED_API_URL || process.env.CT_API_URL || 'https://api.predicted.gg').replace(/\/+$/, '');
 const COMMIT8 = process.env.RACE_COMMIT8?.trim().toLowerCase();
@@ -12,12 +13,6 @@ const ONCE = process.argv.includes('--once') || DRY;
 const STATE_ROOT = process.env.PREDICTED_STATE_DIR || join(homedir(), 'predicted-crypto-week-02-runtime');
 const MAX_CANCEL_RETRY_MS = 10_000;
 
-function keyFromEnvOrFile() {
-  const fromEnv = process.env.PREDICTED_API_KEY?.trim();
-  if (fromEnv) return fromEnv;
-  try { return readFileSync('C:\\Users\\oldman\\orca\\projects\\Home\\predicted-crypto-week-02.key', 'utf8').trim(); }
-  catch { return ''; }
-}
 function loadState(file) {
   try { return JSON.parse(readFileSync(file, 'utf8')); }
   catch (err) { if (err.code === 'ENOENT') return { seq: 0, day: '', dayHigh: 0, halted: false, history: {}, pending: null, fillCount: 0 }; throw err; }
@@ -243,8 +238,9 @@ async function main() {
   const predictedFile = resolve(process.env.PREDICTED_FILE || 'PREDICTED.json');
   const bound = assertBoundReceipt(JSON.parse(readFileSync(predictedFile, 'utf8')), { handle: process.env.PREDICTED_AGENT_HANDLE, agentId: process.env.PREDICTED_AGENT_ID });
   if (bound.receipt.agent_id !== bound.order.agent_id && bound.order.agent_id) throw new Error('PREDICTED.json order and receipt agent ids differ');
-  const key = keyFromEnvOrFile();
-  if (!key) throw new Error('live mode requires PREDICTED_API_KEY or the external predicted-crypto-week-02.key file');
+  let key;
+  try { key = readPredictedApiKey({ filePath: process.env.PREDICTED_API_KEY_FILE || 'C:\\Users\\oldman\\orca\\projects\\Home\\predicted-crypto-week-02.key' }); }
+  catch { throw new Error('live mode requires a valid PREDICTED_API_KEY or supported format in the external key file'); }
   do {
     state = await cycle(key, state, stateFile, logFile);
     if (ONCE) break;

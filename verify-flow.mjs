@@ -26,6 +26,7 @@ export async function runFlow(runNode) {
     requestCount += 1;
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
+      if (url.pathname !== '/quote' && !['Bearer mock-only', 'Bearer fixture-key', 'Bearer file-fixture-key'].includes(req.headers.authorization)) return reply(res, 401, { error: 'fixture_auth' });
       if (req.method === 'GET' && url.pathname === `/v1/agents/${expected.handle}`) return reply(res, 200, agent);
       if (req.method === 'GET' && url.pathname === `/v1/agents/${expected.handle}/window`) return reply(res, 200, window);
       if (req.method === 'GET' && url.pathname === '/v1/account') return reply(res, 200, { equity: '10000' });
@@ -106,6 +107,13 @@ export async function runFlow(runNode) {
     const rejectOther = await runNode('bind.mjs', ['--bind'], { ...bindEnv, PREDICTED_OUT: otherPath });
     assert.notEqual(rejectOther.code, 0); assert.equal(postCount, beforeBindPosts + 1);
     passed.push('bind replaces placeholder, accepts only the same bind, and recovers an accepted POST idempotently');
+
+    const keyFile = join(root, 'fictional-key.json');
+    writeFileSync(keyFile, '\uFEFF{\r\n  "CT_API_KEY": "file-fixture-key"\r\n}\r\n');
+    const fileRuntime = join(root, 'file-key-runtime');
+    const fileKeyLive = await runNode('bot.mjs', ['--live', '--once'], { ...process.env, PREDICTED_API_URL: base, PREDICTED_QUOTE_URL: `${base}/quote?symbol={symbol}`, PREDICTED_API_KEY: '', PREDICTED_API_KEY_FILE: keyFile, PREDICTED_FILE: boundPath, PREDICTED_STATE_DIR: fileRuntime, RACE_COMMIT8: 'abcdef12' });
+    assert.equal(fileKeyLive.code, 0, fileKeyLive.stderr); assert.ok(!fileKeyLive.stdout.includes('file-fixture-key') && !fileKeyLive.stderr.includes('file-fixture-key'));
+    passed.push('live runtime reads the supported JSON fallback file without exposing its value');
 
     const beforePlaceholder = requestCount;
     const placeholderLive = await runNode('bot.mjs', ['--live', '--once'], { ...process.env, RACE_COMMIT8: 'abcdef12', PREDICTED_API_KEY: 'fixture-key', PREDICTED_FILE: resolve('PREDICTED.json'), PREDICTED_API_URL: 'http://127.0.0.1:1' });

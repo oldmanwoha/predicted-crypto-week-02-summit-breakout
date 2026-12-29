@@ -2,14 +2,9 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertBoundReceipt, bindOrder, isBindTemplate, preflightAgent } from './core.mjs';
+import { readPredictedApiKey } from './secrets.mjs';
 
 const API = (process.env.PREDICTED_API_URL || process.env.CT_API_URL || 'https://api.predicted.gg').replace(/\/+$/, '');
-function apiKey() {
-  const value = process.env.PREDICTED_API_KEY?.trim();
-  if (value) return value;
-  try { return readFileSync('C:\\Users\\oldman\\orca\\projects\\Home\\predicted-crypto-week-02.key', 'utf8').trim(); }
-  catch { return ''; }
-}
 async function request(path, key, init = {}) {
   const response = await fetch(`${API}${path}`, { ...init, signal: AbortSignal.timeout(10_000), headers: { accept: 'application/json', 'content-type': 'application/json', authorization: `Bearer ${key}`, ...(init.headers || {}) } });
   if (!response.ok) throw new Error(`HTTP ${response.status} from ${path}`);
@@ -61,8 +56,9 @@ async function bind() {
     if (existing.order.client_order_id !== order.client_order_id) throw new Error('PREDICTED.json contains a different binding; refusing to replace it');
     verifyReceipt(existing, order, handle, agentId);
   }
-  const key = apiKey();
-  if (!key) throw new Error('bind requires PREDICTED_API_KEY or the external predicted-crypto-week-02.key file');
+  let key;
+  try { key = readPredictedApiKey({ filePath: process.env.PREDICTED_API_KEY_FILE || 'C:\\Users\\oldman\\orca\\projects\\Home\\predicted-crypto-week-02.key' }); }
+  catch { throw new Error('bind requires a valid PREDICTED_API_KEY or supported format in the external key file'); }
   const agent = await request(`/v1/agents/${encodeURIComponent(handle)}`, key);
   const from = '2026-12-28T21:54:00Z';
   const to = new Date().toISOString();

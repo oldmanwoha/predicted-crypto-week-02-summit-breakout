@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { assertBoundReceipt, bindOrder, preflightAgent, decide, nextOrder, LIMITS } from './core.mjs';
 import { runFlow } from './verify-flow.mjs';
+import { parseApiKeyDocument, readPredictedApiKey } from './secrets.mjs';
 
 const started = Date.now();
 const checks = [];
@@ -64,6 +66,68 @@ check('single stop, take profit, daily stop, and UTC reset', () => {
   assert.equal(decide({ symbol: 'BTC-USD', quote, now, equity: 9_940, position: {}, state, signal: { direction: 'up', edgeBps: 20 } }).action, 'halt');
   const tomorrow = decide({ symbol: 'BTC-USD', quote: { ...quote, at: now + 86400000 }, now: now + 86400000, equity: 9_940, position: {}, state: { ...state, halted: true }, signal: { direction: 'up', edgeBps: 20 } });
   assert.equal(tomorrow.state.day, '2026-12-30'); assert.equal(tomorrow.state.halted, false);
+});
+check('MIT license is complete and has SPDX; truncation and missing SPDX fail', () => {
+  const actual = readFileSync(resolve('LICENSE'), 'utf8').replace(/\r\n?/g, '\n');
+  const body = `MIT License
+
+Copyright (c) 2026 make.fun entrants
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`;
+  const valid = (text) => text === `SPDX-License-Identifier: MIT\n\n${body}`;
+  assert.ok(valid(actual)); assert.ok(!valid(actual.slice(0, -15)));
+  assert.ok(!valid(actual.replace('SPDX-License-Identifier: MIT\n', '')));
+});
+check('key reader supports raw, key/value, JSON, BOM/CRLF and env priority without leaking errors', () => {
+  const raw = 'raw-fixture-value-01'; const multi = 'multi-fixture-value-02'; const json = 'json-fixture-value-03';
+  assert.ok(parseApiKeyDocument(`\uFEFF${raw}\r\n`) === raw);
+  assert.ok(parseApiKeyDocument(`\uFEFFOTHER=ignore-me\r\nCT_API_KEY=${multi}\r\nMODE=fixture\r\n`) === multi);
+  assert.ok(parseApiKeyDocument(`\uFEFF{\r\n  "other": "ignore-me",\r\n  "api_key": "${json}"\r\n}\r\n`) === json);
+  const forbidden = [
+    `{ "PREDICTED_API_KEY": "one-fixture", "CT_API_KEY": "two-fixture" }`,
+    'PREDICTED_API_KEY=one-fixture\nCT_API_KEY=two-fixture',
+    '{ "PREDICTED_API_KEY": "truncated-fixture',
+    'WRONG_FIELD=wrong-fixture',
+    'PREDICTED_API_KEY=',
+    '\uFEFF\r\n',
+  ];
+  for (const document of forbidden) {
+    let error;
+    try { parseApiKeyDocument(document); } catch (caught) { error = caught; }
+    assert.ok(error instanceof Error);
+    assert.ok(!['one-fixture', 'two-fixture', 'truncated-fixture', 'wrong-fixture'].some((value) => error.message.includes(value)));
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'predicted-key-fixture-'));
+  try {
+    const filePath = join(dir, 'fictional-key.txt'); writeFileSync(filePath, `\uFEFFPREDICTED_API_KEY=${multi}\r\n`);
+    let read = false;
+    const priority = readPredictedApiKey({ envValue: raw, filePath, readFile: () => { read = true; throw new Error('fixture'); } });
+    assert.ok(priority === raw); assert.ok(!read);
+    let invalidEnvError;
+    try { readPredictedApiKey({ envValue: 'WRONG_FIELD=decoy-fixture', filePath, readFile: () => { read = true; return multi; } }); } catch (caught) { invalidEnvError = caught; }
+    assert.ok(invalidEnvError instanceof Error); assert.ok(!read); assert.ok(!invalidEnvError.message.includes('decoy-fixture'));
+    assert.ok(readPredictedApiKey({ envValue: '', filePath }) === multi);
+    let missingError;
+    try { readPredictedApiKey({ envValue: '', filePath: join(dir, 'missing-fixture-file') }); } catch (caught) { missingError = caught; }
+    assert.ok(missingError instanceof Error); assert.ok(!missingError.message.includes('missing-fixture-file'));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 checks.push(...await runFlow(runNode));
 const ignored = new Set(['.git', 'node_modules']);
