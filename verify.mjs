@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
-import { assertBoundReceipt, bindOrder, preflightAgent, decide, nextOrder, LIMITS } from './core.mjs';
+import { assertBoundReceipt, isBindTemplate, bindOrder, preflightAgent, decide, nextOrder, LIMITS } from './core.mjs';
 import { runFlow } from './verify-flow.mjs';
 import { parseApiKeyDocument, parseBindMetadataDocument, readBindMetadata, readPredictedApiKey } from './secrets.mjs';
 import { resolveBindIdentity } from './bind.mjs';
@@ -28,6 +28,12 @@ const window = { asset_class: 'crypto', gates: { pre_window_fills: 0 } };
 const now = Date.parse('2026-12-29T12:00:00Z');
 const quote = { bid: 99990, ask: 100010, at: now };
 const state = { day: '2026-12-29', dayHigh: 10_000, halted: false, seq: 0 };
+
+check('root PREDICTED file is either placeholder or a complete signed receipt', () => {
+  const root = JSON.parse(readFileSync(resolve('PREDICTED.json'), 'utf8'));
+  if (isBindTemplate(root)) assert.ok(true);
+  else assert.equal(assertBoundReceipt(root, { handle: root.handle, agentId: root.receipt?.agent_id }), root);
+});
 
 check('bind wire and profile rejection', () => {
   const order = bindOrder(expected);

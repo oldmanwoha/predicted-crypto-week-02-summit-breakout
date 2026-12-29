@@ -71,7 +71,8 @@ export async function runFlow(runNode) {
   try {
     server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const base = `http://127.0.0.1:${server.address().port}`;
-    const template = readFileSync(resolve('PREDICTED.json'));
+    const rootPredictedBefore = readFileSync(resolve('PREDICTED.json'));
+    const template = Buffer.from(`${JSON.stringify({ template: 'predicted-crypto-week-02/unbound-v1', handle: null, order: null, receipt: null }, null, 2)}\n`);
 
     const botA = join(root, 'bot-a'); const botB = join(root, 'bot-b'); const outA = join(root, 'out-a'); const outB = join(root, 'out-b');
     mkdirSync(botA); mkdirSync(botB); writeFileSync(join(botA, 'PREDICTED.json'), template); writeFileSync(join(botB, 'PREDICTED.json'), template);
@@ -82,7 +83,7 @@ export async function runFlow(runNode) {
     assert.deepEqual(readFileSync(join(outA, 'PREDICTED.json')), template);
     assert.deepEqual(readFileSync(join(outB, 'PREDICTED.json')), template);
     assert.deepEqual(readFileSync(join(outA, 'PREDICTED.json')), readFileSync(join(outB, 'PREDICTED.json')));
-    assert.deepEqual(readFileSync(resolve('PREDICTED.json')), template);
+    assert.deepEqual(readFileSync(resolve('PREDICTED.json')), rootPredictedBefore);
     passed.push('two actual checkout entrypoint runs preserve identical raw bytes');
 
     const dryRoot = join(root, 'dry-runtime');
@@ -115,8 +116,8 @@ export async function runFlow(runNode) {
     assert.equal(fileKeyLive.code, 0, fileKeyLive.stderr); assert.ok(!fileKeyLive.stdout.includes('file-fixture-key') && !fileKeyLive.stderr.includes('file-fixture-key'));
     passed.push('live runtime reads the supported JSON fallback file without exposing its value');
 
-    const beforePlaceholder = requestCount;
-    const placeholderLive = await runNode('bot.mjs', ['--live', '--once'], { ...process.env, RACE_COMMIT8: 'abcdef12', PREDICTED_API_KEY: 'fixture-key', PREDICTED_FILE: resolve('PREDICTED.json'), PREDICTED_API_URL: 'http://127.0.0.1:1' });
+    const beforePlaceholder = requestCount; const placeholderPath = join(root, 'unbound-placeholder.json'); writeFileSync(placeholderPath, template);
+    const placeholderLive = await runNode('bot.mjs', ['--live', '--once'], { ...process.env, RACE_COMMIT8: 'abcdef12', PREDICTED_API_KEY: 'fixture-key', PREDICTED_FILE: placeholderPath, PREDICTED_API_URL: 'http://127.0.0.1:1' });
     assert.notEqual(placeholderLive.code, 0); assert.match(placeholderLive.stderr, /unbound template/); assert.equal(requestCount, beforePlaceholder);
     passed.push('live entry rejects committed unbound placeholder before any API access');
 
