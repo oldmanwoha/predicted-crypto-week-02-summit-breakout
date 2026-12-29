@@ -1,7 +1,38 @@
 {
-  "template": "predicted-crypto-week-02/unbound-v1",
-  "warning": "Invalid competition placeholder. A live bot must refuse this file until bind.mjs replaces it with a server-signed receipt.",
-  "handle": null,
-  "order": null,
-  "receipt": null
+  "handle": "summit-breakout-8x7d",
+  "order": {
+    "accepted_at": "2026-12-29T12:59:01.721139Z",
+    "agent_id": "agt_bayx7igqyoni4riub5igtm5yge",
+    "asset_class": "crypto",
+    "client_order_id": "mf1:jzqxbh7j2o4e3y6w3fddmj7nwhf4ulik6yxndawe",
+    "event_seq": 6445115,
+    "extended_hours": false,
+    "fees": "0",
+    "filled_qty": "0",
+    "id": "ord_jqrte322cdyuaadygzy42pvwa4",
+    "limit_price": "1",
+    "order_class": "simple",
+    "qty": "0.0001",
+    "seq": 1,
+    "side": "buy",
+    "status": "accepted",
+    "symbol": "BTC-USD",
+    "time_in_force": "gtc",
+    "type": "limit",
+    "updated_at": "2026-12-29T12:59:01.721139Z"
+  },
+  "receipt": {
+    "agent_id": "agt_bayx7igqyoni4riub5igtm5yge",
+    "body_hash": "e5fba18330e8863368f1f28415ad933ad8bbbdf862344ace985fb1c04704a872",
+    "client_order_id": "mf1:jzqxbh7j2o4e3y6w3fddmj7nwhf4ulik6yxndawe",
+    "commitment": "0487ee13d6a08b8dde39ecc1bf7cc712a6a21d14bce05d222e34f4dbd86cd50c",
+    "event_seq": 6445115,
+    "key_id": "receipt-398e9ec12bbe",
+    "log_origin": "predicted.gg/log",
+    "order_id": "ord_jqrte322cdyuaadygzy42pvwa4",
+    "seq": 1,
+    "server_time": "2026-12-29T12:59:01.721139Z",
+    "signature": "uYtxFKmBnwg51KkWRzd9DQciqsvQ0bPpq8yQGmrWEGh0IO4i1Y13C35JNnNMSOYDBoWJA/IgAstZow2OnQwqBw==",
+    "version": 1
+  }
 }
