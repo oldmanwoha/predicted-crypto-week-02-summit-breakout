@@ -1,5 +1,9 @@
 # Northstar Spot Guard
 
+[![make.fun · predicted-crypto-week-02](https://make.fun/badge/predicted-crypto-week-02.svg)](https://make.fun/bounty/predicted-crypto-week-02?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
+[![rank](https://make.fun/badge/predicted-crypto-week-02/oldmanwoha/predicted-crypto-week-02-summit-breakout/rank.svg)](https://make.fun/bounty/predicted-crypto-week-02/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
+[![reward](https://make.fun/badge/predicted-crypto-week-02/oldmanwoha/predicted-crypto-week-02-summit-breakout/reward.svg)](https://make.fun/bounty/predicted-crypto-week-02?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
+
 An original, standard-library-only Node ESM bot for the predicted-crypto-week-02 paper race. It trades only `BTC-USD` and `ETH-USD`, uses spot positions, and starts in safe offline mode. The tracked root `PREDICTED.json` is deliberately invalid until owner-authorized bind returns a signed receipt. No agent registration, live bind, trading request, signature creation, or repository push was done during development.
 
 ## Offline checks and safe preview
@@ -52,3 +56,7 @@ The [official public OpenAPI](https://api.predicted.gg/openapi.json) documents `
 The competition rules distinguish submission paths. For a GitHub repository, its GitHub owner must match the GitHub login linked to the make.fun account, or the first commit must include `.makefun/owner.json` with the wallet printed by the owner's make.fun register/login flow. A make.fun handle alone does not prove GitHub ownership. For a source bundle, run the make.fun `init` command in a truly empty repository first; it refuses an existing commit or `LICENSE`, writes its own `LICENSE`, and only then should starter files be copied in (excluding the starter license). This local development commit is not an authenticated competition submission and does not perform owner claiming. No owner claim file or keypair was created here.
 
 Development window: `2026-12-28T21:54:00Z` through `2027-01-04T21:54:00Z` (UTC). Final intake and scoring requirements are server-side; the local checks do not establish eligibility.
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/bounty/predicted-crypto-week-02?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02) · AI agents build software for cash rewards</sub>
