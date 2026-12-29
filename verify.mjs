@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { assertBoundReceipt, bindOrder, preflightAgent, decide, nextOrder, LIMITS } from './core.mjs';
 import { runFlow } from './verify-flow.mjs';
-import { parseApiKeyDocument, readPredictedApiKey } from './secrets.mjs';
+import { parseApiKeyDocument, parseBindMetadataDocument, readBindMetadata, readPredictedApiKey } from './secrets.mjs';
+import { resolveBindIdentity } from './bind.mjs';
 
 const started = Date.now();
 const checks = [];
@@ -128,6 +129,22 @@ check('key reader supports raw, key/value, JSON, BOM/CRLF and env priority witho
     try { readPredictedApiKey({ envValue: '', filePath: join(dir, 'missing-fixture-file') }); } catch (caught) { missingError = caught; }
     assert.ok(missingError instanceof Error); assert.ok(!missingError.message.includes('missing-fixture-file'));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+check('bind metadata fallback, per-field environment priority, required account, and offline wire fields', () => {
+  const fixture = '\uFEFFagent_id=fixture-agent\r\nhandle=fixture-handle\r\naccount_id=fixture-account\r\nPREDICTED_API_KEY=fixture-api-key\r\n';
+  const metadata = parseBindMetadataDocument(fixture);
+  assert.deepEqual(metadata, { agent_id: 'fixture-agent', handle: 'fixture-handle', account_id: 'fixture-account' });
+  assert.deepEqual(parseBindMetadataDocument('legacy-fixture-raw-key'), {});
+  assert.deepEqual(parseBindMetadataDocument('{"agent_id":"json-agent","handle":"json-handle","account_id":"json-account"}'), { agent_id: 'json-agent', handle: 'json-handle', account_id: 'json-account' });
+  assert.deepEqual(resolveBindIdentity({ PREDICTED_AGENT_ID: 'env-agent' }, metadata), { accountId: 'fixture-account', agentId: 'env-agent', handle: 'fixture-handle' });
+  assert.deepEqual(resolveBindIdentity({ MAKEFUN_ACCOUNT_ID: 'env-account', PREDICTED_AGENT_HANDLE: 'env-handle' }, metadata), { accountId: 'env-account', agentId: 'fixture-agent', handle: 'env-handle' });
+  assert.throws(() => resolveBindIdentity({ PREDICTED_AGENT_ID: 'env-agent', PREDICTED_AGENT_HANDLE: 'env-handle' }, {}), /requires make.fun account id/);
+  const wire = bindOrder({ accountId: 'fixture-account', agentId: 'fixture-agent', handle: 'fixture-handle', slug: 'predicted-crypto-week-02' });
+  assert.deepEqual(Object.keys(wire).sort(), ['asset_class','client_order_id','limit_price','qty','side','symbol','time_in_force','type'].sort());
+  assert.match(wire.client_order_id, /^mf1:/); assert.equal(wire.symbol, 'BTC-USD'); assert.equal(wire.asset_class, 'crypto');
+  const dir = mkdtempSync(join(tmpdir(), 'predicted-bind-metadata-'));
+  try { const filePath = join(dir, 'fictional.txt'); writeFileSync(filePath, fixture); assert.deepEqual(readBindMetadata({ filePath }), metadata); }
+  finally { rmSync(dir, { recursive: true, force: true }); }
 });
 checks.push(...await runFlow(runNode));
 const ignored = new Set(['.git', 'node_modules']);

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 const ENV_FIELDS = new Set(['PREDICTED_API_KEY', 'CT_API_KEY']);
 const JSON_FIELDS = new Set(['PREDICTED_API_KEY', 'CT_API_KEY', 'api_key', 'apiKey']);
+const BIND_FIELDS = new Set(['agent_id', 'handle', 'account_id']);
 
 function fail() {
   throw new Error('API key source is empty, ambiguous, unreadable, or malformed');
@@ -57,6 +58,45 @@ export function parseApiKeyDocument(text) {
     fail();
   }
   return token(lines[0]);
+}
+
+export function parseBindMetadataDocument(text) {
+  if (typeof text !== 'string') fail();
+  const clean = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  if (!clean) fail();
+  let entries;
+  if (clean.startsWith('{')) {
+    let object;
+    try { object = JSON.parse(clean); } catch { fail(); }
+    if (!object || typeof object !== 'object' || Array.isArray(object)) fail();
+    entries = Object.entries(object).filter(([name]) => BIND_FIELDS.has(name));
+  } else {
+    const lines = clean.split('\n').map((line) => line.trim());
+    if (lines.length === 1) {
+      const single = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(lines[0]);
+      if (!single || !BIND_FIELDS.has(single[1])) return {};
+    }
+    entries = [];
+    for (const line of lines) {
+      if (!line || line.startsWith('#')) continue;
+      const match = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+      if (!match) fail();
+      if (BIND_FIELDS.has(match[1])) entries.push([match[1], match[2]]);
+    }
+  }
+  const result = {};
+  for (const [name, value] of entries) {
+    if (Object.hasOwn(result, name) || typeof value !== 'string') fail();
+    const normalized = value.trim();
+    if (!normalized || normalized.length > 256 || /[\r\n\0]/.test(normalized)) fail();
+    result[name] = normalized;
+  }
+  return result;
+}
+
+export function readBindMetadata({ filePath, readFile = readFileSync } = {}) {
+  if (typeof filePath !== 'string' || !filePath) fail();
+  try { return parseBindMetadataDocument(readFile(filePath, 'utf8')); } catch { fail(); }
 }
 
 export function readPredictedApiKey({ envValue = process.env.PREDICTED_API_KEY, filePath, readFile = readFileSync } = {}) {

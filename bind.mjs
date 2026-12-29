@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertBoundReceipt, bindOrder, isBindTemplate, preflightAgent } from './core.mjs';
-import { readPredictedApiKey } from './secrets.mjs';
+import { readBindMetadata, readPredictedApiKey } from './secrets.mjs';
 
 const API = (process.env.PREDICTED_API_URL || process.env.CT_API_URL || 'https://api.predicted.gg').replace(/\/+$/, '');
 async function request(path, key, init = {}) {
@@ -40,12 +40,21 @@ function writeBoundReceipt(out, payload) {
     throw error;
   }
 }
+export function resolveBindIdentity(env = process.env, metadata = {}) {
+  const pick = (envName, fileName) => (typeof env[envName] === 'string' && env[envName].trim()) ? env[envName].trim() : metadata[fileName];
+  const identity = { accountId: pick('MAKEFUN_ACCOUNT_ID', 'account_id'), agentId: pick('PREDICTED_AGENT_ID', 'agent_id'), handle: pick('PREDICTED_AGENT_HANDLE', 'handle') };
+  if (!identity.accountId || !identity.agentId || !identity.handle) throw new Error('bind requires make.fun account id, predicted.gg agent id, and agent handle');
+  return identity;
+}
 async function bind() {
-  const accountId = process.env.MAKEFUN_ACCOUNT_ID?.trim();
-  const agentId = process.env.PREDICTED_AGENT_ID?.trim();
-  const handle = process.env.PREDICTED_AGENT_HANDLE?.trim();
+  const missingMetadata = !process.env.MAKEFUN_ACCOUNT_ID?.trim() || !process.env.PREDICTED_AGENT_ID?.trim() || !process.env.PREDICTED_AGENT_HANDLE?.trim();
+  let metadata = {};
+  if (missingMetadata) {
+    try { metadata = readBindMetadata({ filePath: process.env.PREDICTED_API_KEY_FILE || 'C:\\Users\\oldman\\orca\\projects\\Home\\predicted-crypto-week-02.key' }); }
+    catch { throw new Error('bind metadata in the external key file is unreadable or malformed'); }
+  }
+  const { accountId, agentId, handle } = resolveBindIdentity(process.env, metadata);
   const slug = process.env.COMPETITION_SLUG?.trim() || 'predicted-crypto-week-02';
-  if (!accountId || !agentId || !handle) throw new Error('bind requires make.fun account id, predicted.gg agent id, and agent handle');
   const expected = { accountId, agentId, handle, slug };
   const order = bindOrder(expected);
   const out = resolve(process.env.PREDICTED_OUT || 'PREDICTED.json');
