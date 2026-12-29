@@ -30,16 +30,19 @@ export function bindOrder({ slug, accountId, agentId }) {
   return { client_order_id: bindNonce(slug, accountId, agentId), symbol: 'BTC-USD', asset_class: 'crypto', side: 'buy', type: 'limit', qty: '0.0001', limit_price: '1', time_in_force: 'gtc' };
 }
 
-export function preflightAgent(agent, window, expected) {
-  if (!agent || typeof agent !== 'object') throw new Error('agent profile unavailable');
+export function preflightAgent(profile, window, expected) {
+  if (!profile || typeof profile !== 'object' || !profile.agent || typeof profile.agent !== 'object') throw new Error('agent profile unavailable');
+  const agent = profile.agent;
   if (agent.id !== expected.agentId || agent.handle !== expected.handle) throw new Error('agent identity mismatch');
+  if (profile.status !== undefined && profile.status !== agent.status) throw new Error('agent profile status fields conflict');
   if (!agent.avatar_url) throw new Error('custom avatar is required');
   const name = String(agent.name ?? agent.display_name ?? '').trim();
   if (!name || name.length > 40 || /^(test|bot\d*|agent-\d+)$/i.test(name)) throw new Error('logical custom display name is required');
-  const created = Date.parse(agent.created_at);
+  if (typeof profile.created_at !== 'string' || (agent.created_at !== undefined && agent.created_at !== profile.created_at)) throw new Error('agent creation timestamps missing or conflicting');
+  const created = Date.parse(profile.created_at);
   if (!Number.isFinite(created) || created < Date.parse('2026-12-28T21:54:00Z')) throw new Error('agent created before competition opening');
-  if (Number(window?.gates?.pre_window_fills) !== 0) throw new Error('pre_window_fills must be zero');
-  if (window?.asset_class && window.asset_class !== 'crypto') throw new Error('window asset_class must be crypto');
+  if (!window || window.asset_class !== 'crypto') throw new Error('window asset_class must be crypto');
+  if (!Number.isInteger(window.gates?.pre_window_fills) || window.gates.pre_window_fills !== 0) throw new Error('pre_window_fills must be zero');
   if (expected.slug !== 'predicted-crypto-week-02') throw new Error('competition slug mismatch');
   return true;
 }

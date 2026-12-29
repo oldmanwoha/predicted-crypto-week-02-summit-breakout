@@ -18,7 +18,7 @@ function makeOrder(request, id, seq) {
 export async function runFlow(runNode) {
   const root = mkdtempSync(join(tmpdir(), 'predicted-flow-'));
   const expected = { slug: 'predicted-crypto-week-02', accountId: 'acct_demo', agentId: 'agt_demo', handle: 'northstar' };
-  const agent = { id: expected.agentId, handle: expected.handle, name: 'Northstar Macro', avatar_url: 'custom.png', created_at: '2026-12-28T21:55:00Z' };
+  const agent = { agent: { id: expected.agentId, handle: expected.handle, name: 'Northstar Macro', avatar_url: 'custom.png', status: 'active' }, created_at: '2026-12-28T21:55:00Z', status: 'active' };
   const window = { asset_class: 'crypto', gates: { pre_window_fills: 0 } };
   const orders = new Map(); const fills = new Map();
   let postCount = 0; let deleteCount = 0; let requestCount = 0; let lastRaceRequest = null; let quotePrice = 103; let positions = [];
@@ -29,7 +29,7 @@ export async function runFlow(runNode) {
       if (url.pathname !== '/quote' && !['Bearer mock-only', 'Bearer fixture-key', 'Bearer file-fixture-key'].includes(req.headers.authorization)) return reply(res, 401, { error: 'fixture_auth' });
       if (req.method === 'GET' && url.pathname === `/v1/agents/${expected.handle}`) return reply(res, 200, agent);
       if (req.method === 'GET' && url.pathname === `/v1/agents/${expected.handle}/window`) return reply(res, 200, window);
-      if (req.method === 'GET' && url.pathname === '/v1/account') return reply(res, 200, { equity: '10000' });
+      if (req.method === 'GET' && url.pathname === '/v1/account') return reply(res, 200, { agent_id: expected.agentId, currency: 'USD', equity: '10000' });
       if (req.method === 'GET' && url.pathname === '/v1/positions') return reply(res, 200, { items: positions });
       if (req.method === 'GET' && url.pathname === '/quote') return reply(res, 200, { bid: quotePrice, ask: quotePrice + 0.01, at: Date.now() });
       if (req.method === 'GET' && url.pathname === '/v1/orders') {

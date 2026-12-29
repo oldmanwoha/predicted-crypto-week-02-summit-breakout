@@ -182,11 +182,15 @@ async function discoverOpenOrder(key, state, stateFile, logFile) {
   }
   throw new Error('untracked or multiple open orders exist; refusing new orders until owner reconciliation');
 }
-async function cycle(key, state, stateFile, logFile) {
+async function cycle(key, state, stateFile, logFile, expectedAgentId) {
   const [account, positions] = await Promise.all([api('/v1/account', key), api('/v1/positions', key)]);
+  if (!account || typeof account !== 'object' || account.agent_id !== expectedAgentId || account.currency !== 'USD' || !Array.isArray(positions?.items)) throw new Error('account or positions response schema/identity mismatch');
   const equity = Number(account.equity);
   if (!Number.isFinite(equity) || equity <= 0) throw new Error('account equity unavailable or non-positive');
-  const posItems = Array.isArray(positions.items) ? positions.items : [];
+  const posItems = positions.items;
+  for (const item of posItems) {
+    if (!item || typeof item.symbol !== 'string' || item.asset_class !== 'crypto' || item.qty === undefined || item.avg_cost === undefined || !Number.isFinite(Number(item.qty)) || !Number.isFinite(Number(item.avg_cost))) throw new Error('position response schema is incomplete or unsupported');
+  }
   const held = posItems.filter((p) => Number(p.qty) !== 0);
   if (held.some((p) => !['BTC-USD', 'ETH-USD'].includes(p.symbol) || Number(p.qty) < 0)) throw new Error('unsupported or short live position found; refusing to trade');
   if (held.length > LIMITS.maxOpenPositions) throw new Error('more than one position found; refusing to add risk');
@@ -242,7 +246,7 @@ async function main() {
   try { key = readPredictedApiKey({ filePath: process.env.PREDICTED_API_KEY_FILE || 'C:\\Users\\oldman\\orca\\projects\\Home\\predicted-crypto-week-02.key' }); }
   catch { throw new Error('live mode requires a valid PREDICTED_API_KEY or supported format in the external key file'); }
   do {
-    state = await cycle(key, state, stateFile, logFile);
+    state = await cycle(key, state, stateFile, logFile, bound.receipt.agent_id);
     if (ONCE) break;
     await new Promise((resolveSleep) => setTimeout(resolveSleep, 60_000));
   } while (true);

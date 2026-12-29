@@ -23,7 +23,7 @@ async function runNode(file, args, env, timeoutMs = 5_000) {
   });
 }
 const expected = { slug: 'predicted-crypto-week-02', accountId: 'acct_demo', agentId: 'agt_demo', handle: 'northstar' };
-const agent = { id: expected.agentId, handle: expected.handle, name: 'Northstar Macro', avatar_url: 'custom.png', created_at: '2026-12-28T21:55:00Z' };
+const agent = { agent: { id: expected.agentId, handle: expected.handle, name: 'Northstar Macro', avatar_url: 'custom.png', status: 'active' }, created_at: '2026-12-28T21:55:00Z', status: 'active' };
 const window = { asset_class: 'crypto', gates: { pre_window_fills: 0 } };
 const now = Date.parse('2026-12-29T12:00:00Z');
 const quote = { bid: 99990, ask: 100010, at: now };
@@ -34,11 +34,17 @@ check('bind wire and profile rejection', () => {
   assert.deepEqual(Object.keys(order), ['client_order_id', 'symbol', 'asset_class', 'side', 'type', 'qty', 'limit_price', 'time_in_force']);
   assert.match(order.client_order_id, /^mf1:[a-z2-7]{40}$/); assert.equal(order.symbol, 'BTC-USD');
   assert.equal(preflightAgent(agent, window, expected), true);
-  assert.throws(() => preflightAgent({ ...agent, avatar_url: '' }, window, expected), /avatar/);
-  assert.throws(() => preflightAgent(agent, { gates: { pre_window_fills: 1 } }, expected), /pre_window/);
-  assert.throws(() => preflightAgent({ ...agent, id: 'wrong' }, window, expected), /identity/);
+  assert.throws(() => preflightAgent({ ...agent, agent: { ...agent.agent, avatar_url: '' } }, window, expected), /avatar/);
+  assert.throws(() => preflightAgent(agent, { asset_class: 'crypto', gates: { pre_window_fills: 1 } }, expected), /pre_window/);
+  assert.throws(() => preflightAgent({ ...agent, agent: { ...agent.agent, id: 'wrong' } }, window, expected), /identity/);
+  assert.throws(() => preflightAgent({ ...agent, created_at: undefined }, window, expected), /timestamps/);
+  assert.throws(() => preflightAgent({ ...agent, status: 'retired' }, window, expected), /conflict/);
+  assert.throws(() => preflightAgent(agent, { gates: { pre_window_fills: 0 } }, expected), /asset_class/);
   assert.throws(() => preflightAgent(agent, window, { ...expected, slug: 'other' }), /slug/);
-  assert.throws(() => preflightAgent({ ...agent, name: 'bot123' }, window, expected), /display name/);
+  assert.throws(() => preflightAgent({ ...agent, agent: { ...agent.agent, name: 'bot123' } }, window, expected), /display name/);
+  const boundFixture = { handle: expected.handle, order: { id: 'order-fixture', agent_id: expected.agentId, client_order_id: order.client_order_id, symbol: 'BTC-USD', asset_class: 'crypto', side: 'buy', type: 'limit', qty: '0.0001', limit_price: '1', time_in_force: 'gtc' }, receipt: { agent_id: expected.agentId, order_id: 'order-fixture', client_order_id: order.client_order_id, signature: `${'A'.repeat(86)}==` } };
+  assert.equal(assertBoundReceipt(boundFixture, { handle: expected.handle, agentId: expected.agentId }), boundFixture);
+  assert.throws(() => assertBoundReceipt({ ...boundFixture, receipt: { ...boundFixture.receipt, agent_id: 'other' } }, { handle: expected.handle, agentId: expected.agentId }), /agent id/);
   assert.throws(() => bindOrder({ ...expected, agentId: '' }), /agent id/);
   assert.throws(() => assertBoundReceipt({ template: 'predicted-crypto-week-02/unbound-v1', handle: null, order: null, receipt: null }), /unbound template/);
 });
